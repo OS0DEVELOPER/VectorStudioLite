@@ -39,11 +39,16 @@ namespace VectorStudioLite.Services
                 isBundled = false;
             }
 
+            string workDir = isBundled
+                ? (Path.GetDirectoryName(candidate) ?? baseDir)
+                : baseDir;
+
             try
             {
                 var psi = new ProcessStartInfo
                 {
                     FileName = candidate,
+                    WorkingDirectory = workDir,
                     Arguments = "-hide_banner -version",
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
@@ -56,7 +61,7 @@ namespace VectorStudioLite.Services
                     return new EngineCapabilities(false, "", false, "", false, false);
 
                 string stdout = proc.StandardOutput.ReadToEnd();
-                proc.WaitForExit(3500);
+                proc.WaitForExit(5000);
                 if (proc.ExitCode != 0 || string.IsNullOrWhiteSpace(stdout))
                     return new EngineCapabilities(false, "", false, "", false, false);
 
@@ -67,14 +72,16 @@ namespace VectorStudioLite.Services
                 var psiFilters = new ProcessStartInfo
                 {
                     FileName = candidate,
+                    WorkingDirectory = workDir,
                     Arguments = "-hide_banner -filters",
                     RedirectStandardOutput = true,
                     UseShellExecute = false,
                     CreateNoWindow = true
                 };
+
                 using var procF = Process.Start(psiFilters);
                 string filtersOut = procF?.StandardOutput.ReadToEnd() ?? "";
-                procF?.WaitForExit(3500);
+                procF?.WaitForExit(5000);
                 bool hasDdagrab = filtersOut.Contains("ddagrab", StringComparison.OrdinalIgnoreCase);
 
                 return new EngineCapabilities(true, candidate, isBundled, firstLine, hasNvenc, hasDdagrab);

@@ -688,7 +688,7 @@ namespace VectorStudioLite
             }
         }
 
-        private string BuildFfmpegPipelineArguments(string outputPath, Int32Rect rect, string? videoPipeName, string? audioPipeName)
+    private string BuildFfmpegPipelineArguments(string outputPath, Int32Rect rect, string? videoPipeName, string? audioPipeName)
         {
             int fps = _settings.Fps;
             string drawMouse = _settings.DrawMouseCursor ? "1" : "0";
@@ -733,12 +733,13 @@ namespace VectorStudioLite
             }
 
             string audioInput = hasAudio
-                ? $"{itsoffset}-use_wallclock_as_timestamps 1 -thread_queue_size 2048 -f s16le -ar {_settings.AudioSampleRate} -ac 2 -i \"\\\\.\\pipe\\{audioPipeName}\""
+                ? $"{itsoffset}-f s16le -ar {_settings.AudioSampleRate} -ac 2 -i \"\\\\.\\pipe\\{audioPipeName}\""
                 : "";
 
+            // Pad trailing audio to exact video duration to prevent cut-point pops during -c copy merges
             string audioOutputFlags = hasAudio
-                ? $"-af \"aresample=async=1000:first_pts=0\" -c:a aac -b:a {_settings.AudioBitrateKbps}k"
-                : "-an";
+            ? $"-af \"aresample=async=1000:first_pts=0,apad\" -shortest -c:a aac -b:a {_settings.AudioBitrateKbps}k"
+            : "-an";
 
             string movFlags = "";
             if (_settings.ContainerFormat is "mp4" or "mov")
@@ -750,26 +751,26 @@ namespace VectorStudioLite
 
             string cfrFlags = $"-fps_mode cfr -r {fps} -g {fps * 2}";
 
-            // TRUE ISOLATED SPECIFIC WINDOW PIPELINE (Windows.Graphics.Capture -> RawVideo Named Pipe)
-            // Completely excludes overlapping windows/popups and captures Chrome/Games at 60 FPS!
+            // 1. TRUE ISOLATED SPECIFIC WINDOW PIPELINE (Windows.Graphics.Capture -> RawVideo Named Pipe)
             if (isWgcWindowPipe)
             {
-                string rawVideoInput = $"-use_wallclock_as_timestamps 1 -thread_queue_size 256 -f rawvideo -pixel_format bgr0 -video_size {rect.Width}x{rect.Height} -framerate {fps} -i \"\\\\.\\pipe\\{videoPipeName}\"";
+                string rawVideoInput = $"-use_wallclock_as_timestamps 1 -f rawvideo -pixel_format bgr0 -video_size {rect.Width}x{rect.Height} -framerate {fps} -i \"\\\\.\\pipe\\{videoPipeName}\"";
                 string vf = needsScaling
-                    ? $"-vf \"{scaleFilter},format=yuv420p\""
-                    : "-pix_fmt yuv420p";
+                    ? $"-vf \"setpts=PTS-STARTPTS,{scaleFilter},format=yuv420p\""
+                    : "-vf \"setpts=PTS-STARTPTS,format=yuv420p\"";
 
                 string vCodec = _settings.EncoderType switch
                 {
-                    0 => $"-c:v h264_nvenc -preset {_settings.NvencPreset} -tune ll -profile:v high {rateFlags}",
-                    1 => $"-c:v hevc_nvenc -preset {_settings.NvencPreset} -tune ll -profile:v main {rateFlags}",
-                    _ => $"-c:v libx264 -preset veryfast -profile:v main {x264RateFlags}"
+                    0 => $"-c:v h264_nvenc -preset {_settings.NvencPreset} -tune ll -profile:v high -forced-idr 1 -bf 0 {rateFlags}",
+                    1 => $"-c:v hevc_nvenc -preset {_settings.NvencPreset} -tune ll -profile:v main -forced-idr 1 -bf 0 {rateFlags}",
+                    _ => $"-c:v libx264 -preset superfast -tune zerolatency -profile:v main -x264-params \"scenecut=0:open-gop=0\" {x264RateFlags}"
                 };
 
                 string maps = hasAudio ? "-map 0:v -map 1:a" : "-map 0:v";
-                return $"-y {rawVideoInput} {audioInput} {vf} {maps} {cfrFlags} {vCodec} {audioOutputFlags} {movFlags} \"{outputPath}\"";
+                return $"-hide_banner -y {rawVideoInput} {audioInput} {vf} {maps} {cfrFlags} {vCodec} {audioOutputFlags} {movFlags} \"{outputPath}\"";
             }
 
+            // 2. DXGI DESKTOP DUPLICATION GPU PIPELINE
             if (useDxgi)
             {
                 int monIdx = allMonitors ? 0 : hostMon.OutputIndex;
@@ -792,7 +793,7 @@ namespace VectorStudioLite
                 {
                     string scalePart = needsScaling ? $",{scaleFilter}" : "";
                     filterGraph = $"{dda},hwdownload,format=bgra{scalePart},format=yuv420p[v]";
-                    vCodec = $"-c:v libx264 -preset veryfast -profile:v main {x264RateFlags}";
+                    vCodec = $"-c:v libx264 -preset superfast -tune zerolatency -profile:v main -x264-params \"scenecut=0:open-gop=0\" {x264RateFlags}";
                 }
                 else
                 {
@@ -801,22 +802,23 @@ namespace VectorStudioLite
                     filterGraph = needsScaling
                         ? $"{dda},hwdownload,format=bgra,{scaleFilter},format=yuv420p[v]"
                         : $"{dda}[v]";
-                    vCodec = $"-c:v {nvCodec} -preset {_settings.NvencPreset} -tune ll {profileFlag} {rateFlags}";
+                    vCodec = $"-c:v {nvCodec} -preset {_settings.NvencPreset} -tune ll {profileFlag} -forced-idr 1 -bf 0 {rateFlags}";
                 }
 
                 string audioMap = hasAudio ? "-map 0:a" : "";
-                return $"-y -init_hw_device d3d11va {audioInput} -filter_complex \"{filterGraph}\" -map \"[v]\" {audioMap} {cfrFlags} {vCodec} {audioOutputFlags} {movFlags} \"{outputPath}\"";
+                return $"-hide_banner -y -init_hw_device d3d11va {audioInput} -filter_complex \"{filterGraph}\" -map \"[v]\" {audioMap} {cfrFlags} {vCodec} {audioOutputFlags} {movFlags} \"{outputPath}\"";
             }
-            else
+
+            // 3. WINDOWS GDI FALLBACK PIPELINE
             {
                 string gdiInput;
-                if (allMonitors)
+                if (allMonitors || (_settings.CaptureMode == 0 && _monitors.Count <= 1))
                 {
-                    gdiInput = $"-thread_queue_size 1024 -f gdigrab -framerate {fps} -draw_mouse {drawMouse} -i desktop";
+                    gdiInput = $"-f gdigrab -framerate {fps} -draw_mouse {drawMouse} -i desktop";
                 }
                 else
                 {
-                    gdiInput = $"-thread_queue_size 1024 -f gdigrab -framerate {fps} -draw_mouse {drawMouse} -offset_x {rect.X} -offset_y {rect.Y} -video_size {rect.Width}x{rect.Height} -i desktop";
+                    gdiInput = $"-f gdigrab -framerate {fps} -draw_mouse {drawMouse} -offset_x {rect.X} -offset_y {rect.Y} -video_size {rect.Width}x{rect.Height} -i desktop";
                 }
 
                 string vf = needsScaling
@@ -825,13 +827,13 @@ namespace VectorStudioLite
 
                 string vCodec = _settings.EncoderType switch
                 {
-                    0 => $"-c:v h264_nvenc -preset {_settings.NvencPreset} -tune ll -profile:v high {rateFlags}",
-                    1 => $"-c:v hevc_nvenc -preset {_settings.NvencPreset} -tune ll -profile:v main {rateFlags}",
-                    _ => $"-c:v libx264 -preset veryfast -profile:v main {x264RateFlags}"
+                    0 => $"-c:v h264_nvenc -preset {_settings.NvencPreset} -tune ll -profile:v high -forced-idr 1 -bf 0 {rateFlags}",
+                    1 => $"-c:v hevc_nvenc -preset {_settings.NvencPreset} -tune ll -profile:v main -forced-idr 1 -bf 0 {rateFlags}",
+                    _ => $"-c:v libx264 -preset veryfast -profile:v main -bf 0 -x264-params \"scenecut=0:open-gop=0\" {x264RateFlags}"
                 };
 
                 string maps = hasAudio ? "-map 0:v -map 1:a" : "-map 0:v";
-                return $"-y {gdiInput} {audioInput} {vf} {maps} {cfrFlags} {vCodec} {audioOutputFlags} {movFlags} \"{outputPath}\"";
+                return $"-hide_banner -y {gdiInput} {audioInput} {vf} {maps} {cfrFlags} {vCodec} {audioOutputFlags} {movFlags} \"{outputPath}\"";
             }
         }
 
@@ -844,11 +846,8 @@ namespace VectorStudioLite
             BtnStartStop.IsEnabled = false;
             TxtStatus.Text = "Finalizing video file...";
 
-            try
+           try
             {
-                _wgcEngine.Stop();
-                _audioMixer.StopPipeStreaming();
-
                 if (!_ffmpegProcess.HasExited)
                 {
                     await _ffmpegProcess.StandardInput.WriteLineAsync("q");
@@ -867,6 +866,8 @@ namespace VectorStudioLite
             }
             finally
             {
+                _wgcEngine.Stop();
+                _audioMixer.StopPipeStreaming();
                 _ffmpegProcess?.Dispose();
                 _ffmpegProcess = null;
                 SetRecordingUiState(false);
@@ -888,20 +889,43 @@ namespace VectorStudioLite
             TxtStatus.Text = "Recording stopped unexpectedly";
 
             string logs;
+            string prevError = "";
+            string lastError = "Unknown FFmpeg error. Click 'Diagnostics Log' for details.";
+
             lock (_recentStderrLines)
             {
-                logs = string.Join("\n", _recentStderrLines);
+                var sb = new System.Text.StringBuilder();
+                foreach (var line in _recentStderrLines)
+                {
+                    if (string.IsNullOrWhiteSpace(line)) continue;
+                    string trimmed = line.Trim();
+
+                    // Ignore FFmpeg startup banner lines like "configuration: --enable-nvenc --enable-d3d11va"
+                    if (trimmed.StartsWith("configuration:", StringComparison.OrdinalIgnoreCase)) continue;
+
+                    sb.AppendLine(trimmed);
+                    prevError = lastError;
+                    lastError = trimmed;
+                }
+                logs = sb.ToString();
             }
 
-            if (logs.Contains("nvenc", StringComparison.OrdinalIgnoreCase) ||
-                logs.Contains("No capable devices", StringComparison.OrdinalIgnoreCase))
+            bool isNvencSelected = _settings.EncoderType < 2;
+
+            if (isNvencSelected && (
+                logs.Contains("h264_nvenc", StringComparison.OrdinalIgnoreCase) ||
+                logs.Contains("hevc_nvenc", StringComparison.OrdinalIgnoreCase) ||
+                logs.Contains("No capable devices", StringComparison.OrdinalIgnoreCase) ||
+                logs.Contains("InitializeEncoder", StringComparison.OrdinalIgnoreCase) ||
+                logs.Contains("Cannot load nvcuda", StringComparison.OrdinalIgnoreCase) ||
+                logs.Contains("minimum required Nvidia driver", StringComparison.OrdinalIgnoreCase)))
             {
                 ShowAlert(
                     "GPU Hardware Encoder Rejected",
                     "Your GPU driver did not accept NVENC. Open Settings > Encoder and switch to 'CPU x264 (Universal Safe Fallback)', or update your NVIDIA drivers.");
             }
             else if (logs.Contains("ddagrab", StringComparison.OrdinalIgnoreCase) ||
-                     logs.Contains("d3d11", StringComparison.OrdinalIgnoreCase))
+                     logs.Contains("DXGI_ERROR", StringComparison.OrdinalIgnoreCase))
             {
                 ShowAlert(
                     "DXGI Capture Blocked on Display",
@@ -909,9 +933,13 @@ namespace VectorStudioLite
             }
             else
             {
+                string detail = string.IsNullOrEmpty(prevError) || prevError.StartsWith("Unknown FFmpeg")
+                    ? lastError
+                    : $"{prevError} | {lastError}";
+
                 ShowAlert(
                     "Recording Interrupted",
-                    "The recording engine stopped early. Click 'Diagnostics Log' to view details, or open Settings > Encoder and select CPU x264.");
+                    $"FFmpeg stopped early: {detail}");
             }
         }
 

@@ -328,7 +328,7 @@ namespace VectorStudioLite.Services
                 string ext = Path.GetExtension(outputPath).ToLowerInvariant();
                 string extraFlags = ext is ".mp4" or ".mov" ? "-movflags +faststart" : "";
 
-                string args = $"-y -f concat -safe 0 -i \"{tempListFile}\" -map 0 -c copy {extraFlags} \"{outputPath}\"";
+                string args = $"-hide_banner -y -fflags +genpts -f concat -safe 0 -i \"{tempListFile}\" -c copy -avoid_negative_ts make_zero -movflags +faststart \"{outputPath}\"";
 
                 var psi = new ProcessStartInfo
                 {

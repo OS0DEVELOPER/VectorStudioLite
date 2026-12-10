@@ -9,9 +9,9 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <AssemblyName>VectorStudioLite</AssemblyName>
+    <AssemblyName>Merge Video &amp; Screen Recorder Lite</AssemblyName>
     <RootNamespace>VectorStudioLite</RootNamespace>
-    <Version>3.1.0</Version>
+    <Version>3.1.1</Version>
     <Company>Vector XYZ</Company>
     <Product>Vector Studio Lite</Product>
   </PropertyGroup>
