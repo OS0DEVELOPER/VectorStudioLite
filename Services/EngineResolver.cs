@@ -66,9 +66,25 @@ namespace VectorStudioLite.Services
                     return new EngineCapabilities(false, "", false, "", false, false);
 
                 string firstLine = stdout.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)[0];
-                bool hasNvenc = stdout.Contains("ffnvcodec", StringComparison.OrdinalIgnoreCase) ||
-                                stdout.Contains("nvenc", StringComparison.OrdinalIgnoreCase);
 
+                // Probe real NVIDIA GPU hardware encoder availability (returns false on MX-series, Intel, and AMD GPUs)
+                var psiNvenc = new ProcessStartInfo
+                {
+                    FileName = candidate,
+                    WorkingDirectory = workDir,
+                    Arguments = "-hide_banner -loglevel error -f lavfi -i nullsrc=s=256x256:d=0.05 -c:v h264_nvenc -f null -",
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+
+                using var procN = Process.Start(psiNvenc);
+                procN?.StandardError.ReadToEnd();
+                procN?.WaitForExit(3500);
+                bool hasNvenc = procN != null && procN.HasExited && procN.ExitCode == 0;
+
+                // Check DXGI Desktop Duplication filter availability
                 var psiFilters = new ProcessStartInfo
                 {
                     FileName = candidate,

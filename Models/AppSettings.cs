@@ -34,7 +34,7 @@ namespace VectorStudioLite.Models
         public bool DrawMouseCursor { get; set; } = true;
 
         // Encoder
-        public int EncoderType { get; set; } = 0; // 0=NVENC H.264, 1=NVENC HEVC, 2=CPU x264
+        public int EncoderType { get; set; } = 2; // 0=NVENC H.264, 1=NVENC HEVC, 2=CPU x264
         public int RateControl { get; set; } = 0; // 0=CQP/VBR, 1=CBR
         public int CqQuality { get; set; } = 21;
         public int BitrateKbps { get; set; } = 12000;
