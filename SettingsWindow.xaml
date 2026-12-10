@@ -1,0 +1,278 @@
+<Window x:Class="VectorStudioLite.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Settings — Vector Studio Lite"
+        Width="780" Height="570"
+        MinWidth="680" MinHeight="500"
+        Background="#121215" Foreground="#F4F4F5"
+        WindowStartupLocation="CenterOwner"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
+    <Grid Margin="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="180"/>
+                <ColumnDefinition Width="14"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Background="#1C1C22" BorderBrush="#2E2E38" BorderThickness="1" CornerRadius="8" Padding="8">
+                <ListBox x:Name="NavList" Background="Transparent" BorderThickness="0" Foreground="#F4F4F5"
+                         SelectionChanged="NavList_SelectionChanged" SelectedIndex="0" FontSize="13">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Padding" Value="10,9"/>
+                            <Setter Property="Margin" Value="0,2"/>
+                            <Setter Property="Cursor" Value="Hand"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                            <ContentPresenter/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="#0284C7"/>
+                                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                            </Trigger>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="#2E2E38"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBoxItem Content="⚙  General"/>
+                    <ListBoxItem Content="💾  Output"/>
+                    <ListBoxItem Content="🖥  Video &amp; Monitor"/>
+                    <ListBoxItem Content="⚡  Encoder"/>
+                    <ListBoxItem Content="🎧  Audio &amp; Sync"/>
+                    <ListBoxItem Content="ℹ  About &amp; Creator"/>
+                </ListBox>
+            </Border>
+
+            <Border Grid.Column="2" Background="#1C1C22" BorderBrush="#2E2E38" BorderThickness="1" CornerRadius="8" Padding="18">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <Grid>
+                        <!-- TAB 0: GENERAL -->
+                        <StackPanel x:Name="PanelGeneral" Visibility="Visible">
+                            <TextBlock Text="GENERAL PREFERENCES" FontSize="12" FontWeight="Bold" Foreground="#38BDF8" Margin="0,0,0,14"/>
+                            <CheckBox x:Name="ChkMinimizeOnRecord" Content="Minimize Vector Studio Lite automatically when recording starts" Margin="0,0,0,12"/>
+                            <CheckBox x:Name="ChkConfirmExit" Content="Show confirmation prompt if closing while recording is active" Margin="0,0,0,12"/>
+                            <CheckBox x:Name="ChkEnablePreview" Content="Enable live center-stage canvas preview (when idle)" Margin="0,0,0,12"/>
+                            <CheckBox x:Name="ChkPausePreviewOnRec" Content="Pause live preview during recording (Recommended — zero Alt-Tab lag)" Margin="0,0,0,12"/>
+
+                            <TextBlock Text="Idle Preview Refresh Rate" FontSize="12" Foreground="#D4D4D8" Margin="0,4,0,4"/>
+                            <ComboBox x:Name="CmbPreviewFps" Width="200" HorizontalAlignment="Left">
+                                <ComboBoxItem Content="4 FPS (Ultra Light)" Tag="4"/>
+                                <ComboBoxItem Content="6 FPS (Balanced)" Tag="6"/>
+                                <ComboBoxItem Content="10 FPS (Smooth)" Tag="10"/>
+                            </ComboBox>
+                        </StackPanel>
+
+                        <!-- TAB 1: OUTPUT -->
+                        <StackPanel x:Name="PanelOutput" Visibility="Collapsed">
+                            <TextBlock Text="OUTPUT &amp; RECORDING FILES" FontSize="12" FontWeight="Bold" Foreground="#38BDF8" Margin="0,0,0,14"/>
+
+                            <TextBlock Text="Recording Folder" FontSize="12" Foreground="#D4D4D8" Margin="0,0,0,4"/>
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="8"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="TxtOutputDir" Grid.Column="0" Height="30"/>
+                                <Button Grid.Column="2" Content="Browse..." Click="BtnBrowseOutput_Click"/>
+                            </Grid>
+
+                            <TextBlock Text="File Name Prefix" FontSize="12" Foreground="#D4D4D8" Margin="0,0,0,4"/>
+                            <TextBox x:Name="TxtFilenamePrefix" Height="30" Width="260" HorizontalAlignment="Left" Margin="0,0,0,12"/>
+
+                            <TextBlock Text="Recording Container Format" FontSize="12" Foreground="#D4D4D8" Margin="0,0,0,4"/>
+                            <ComboBox x:Name="CmbContainer" Width="290" HorizontalAlignment="Left" Margin="0,0,0,12">
+                                <ComboBoxItem Content="MP4 (Best Windows &amp; YouTube Compatibility)" Tag="mp4"/>
+                                <ComboBoxItem Content="MKV (100% Crash-Safe — Best for Long Sessions)" Tag="mkv"/>
+                                <ComboBoxItem Content="MOV (QuickTime / Editing)" Tag="mov"/>
+                            </ComboBox>
+
+                            <CheckBox x:Name="ChkFragmentedMp4" Content="Use Fragmented MP4 (Note: standard MP4 or MKV recommended for Instant Merge)" Margin="0,4,0,0"/>
+                        </StackPanel>
+
+                        <!-- TAB 2: VIDEO & MONITOR -->
+                        <StackPanel x:Name="PanelVideo" Visibility="Collapsed">
+                            <TextBlock Text="MONITOR &amp; VIDEO PIPELINE" FontSize="12" FontWeight="Bold" Foreground="#38BDF8" Margin="0,0,0,14"/>
+
+                            <TextBlock Text="Target Display Monitor (Auto-Detected from GPU)" FontSize="12" Foreground="#D4D4D8" Margin="0,0,0,4"/>
+                            <ComboBox x:Name="CmbMonitor" DisplayMemberPath="FriendlyLabel" Margin="0,0,0,12" SelectionChanged="CmbMonitor_SelectionChanged"/>
+
+                            <TextBlock Text="Output Resolution (Populated from Selected Monitor's Supported Modes)" FontSize="12" Foreground="#D4D4D8" Margin="0,0,0,4"/>
+                            <ComboBox x:Name="CmbScale" Margin="0,0,0,12"/>
+
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="12"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="Capture Engine" FontSize="12" Foreground="#D4D4D8" Margin="0,0,0,4"/>
+                                    <ComboBox x:Name="CmbCaptureEngine">
+                                        <ComboBoxItem Content="DXGI Desktop Duplication (60+ FPS)"/>
+                                        <ComboBoxItem Content="Windows GDI (Window HWND / Fallback)"/>
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Constant Frame Rate (CFR)" FontSize="12" Foreground="#D4D4D8" Margin="0,0,0,4"/>
+                                    <ComboBox x:Name="CmbFps">
+                                        <ComboBoxItem Content="30 FPS" Tag="30"/>
+                                        <ComboBoxItem Content="60 FPS" Tag="60"/>
+                                        <ComboBoxItem Content="120 FPS" Tag="120"/>
+                                    </ComboBox>
+                                </StackPanel>
+                            </Grid>
+
+                            <CheckBox x:Name="ChkDrawMouse" Content="Capture Mouse Cursor in Recordings" Margin="0,4,0,0"/>
+                        </StackPanel>
+
+                        <!-- TAB 3: ENCODER -->
+                        <StackPanel x:Name="PanelEncoder" Visibility="Collapsed">
+                            <TextBlock Text="VIDEO ENCODER &amp; QUALITY" FontSize="12" FontWeight="Bold" Foreground="#38BDF8" Margin="0,0,0,14"/>
+
+                            <TextBlock Text="Hardware / Software Encoder" FontSize="12" Foreground="#D4D4D8" Margin="0,0,0,4"/>
+                            <ComboBox x:Name="CmbEncoder" Margin="0,0,0,12">
+                                <ComboBoxItem Content="NVIDIA NVENC H.264 (Recommended — Max Compatibility)"/>
+                                <ComboBoxItem Content="NVIDIA NVENC HEVC / H.265 (Smaller Files)"/>
+                                <ComboBoxItem Content="CPU x264 (Universal Safe Fallback)"/>
+                            </ComboBox>
+
+                            <TextBlock Text="Rate Control Mode" FontSize="12" Foreground="#D4D4D8" Margin="0,0,0,4"/>
+                            <ComboBox x:Name="CmbRateControl" Margin="0,0,0,12">
+                                <ComboBoxItem Content="CQP / Constant Quality VBR (Best for Local Recording)"/>
+                                <ComboBoxItem Content="CBR / Constant Bitrate (Predictable File Size)"/>
+                            </ComboBox>
+
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="14"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock x:Name="TxtCqLabel" Text="CQ Quality Level: 21 (Lower = Sharper)" FontSize="12" Foreground="#D4D4D8" Margin="0,0,0,4"/>
+                                    <Slider x:Name="SldCq" Minimum="14" Maximum="28" Value="21" IsSnapToTickEnabled="True" TickFrequency="1" ValueChanged="SldCq_ValueChanged"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="CBR Bitrate (Kbps)" FontSize="12" Foreground="#D4D4D8" Margin="0,0,0,4"/>
+                                    <TextBox x:Name="TxtBitrate" Height="30" Text="12000"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <TextBlock Text="NVENC Speed / Quality Preset" FontSize="12" Foreground="#D4D4D8" Margin="0,0,0,4"/>
+                            <ComboBox x:Name="CmbPreset" Width="280" HorizontalAlignment="Left">
+                                <ComboBoxItem Content="p1 — Fastest (Lowest GPU Load)" Tag="p1"/>
+                                <ComboBoxItem Content="p4 — Balanced (Recommended)" Tag="p4"/>
+                                <ComboBoxItem Content="p6 — Slower (Higher Compression)" Tag="p6"/>
+                            </ComboBox>
+                        </StackPanel>
+
+                        <!-- TAB 4: AUDIO & SYNC -->
+                        <StackPanel x:Name="PanelAudio" Visibility="Collapsed">
+                            <TextBlock Text="WASAPI DUAL AUDIO, SYNC OFFSET &amp; HOTKEYS" FontSize="12" FontWeight="Bold" Foreground="#38BDF8" Margin="0,0,0,14"/>
+
+                            <CheckBox x:Name="ChkDesktopAudio" Content="Capture Windows Desktop / Game Audio (WASAPI Loopback)" Margin="0,0,0,6"/>
+                            <ComboBox x:Name="CmbDesktopDevice" DisplayMemberPath="FriendlyName" SelectedValuePath="Id" Margin="0,0,0,12"/>
+
+                            <CheckBox x:Name="ChkMicAudio" Content="Capture Microphone / Aux Audio (WASAPI)" Margin="0,0,0,6"/>
+                            <ComboBox x:Name="CmbMicDevice" DisplayMemberPath="FriendlyName" SelectedValuePath="Id" Margin="0,0,0,12"/>
+
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="12"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="Audio Sample Rate" FontSize="12" Foreground="#D4D4D8" Margin="0,0,0,4"/>
+                                    <ComboBox x:Name="CmbSampleRate">
+                                        <ComboBoxItem Content="48000 Hz (Studio / Games)" Tag="48000"/>
+                                        <ComboBoxItem Content="44100 Hz (Standard)" Tag="44100"/>
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Audio Bitrate (AAC)" FontSize="12" Foreground="#D4D4D8" Margin="0,0,0,4"/>
+                                    <ComboBox x:Name="CmbAudioBitrate">
+                                        <ComboBoxItem Content="128 kbps" Tag="128"/>
+                                        <ComboBoxItem Content="192 kbps (Recommended)" Tag="192"/>
+                                        <ComboBoxItem Content="320 kbps (High Fidelity)" Tag="320"/>
+                                    </ComboBox>
+                                </StackPanel>
+                            </Grid>
+
+                            <TextBlock x:Name="TxtSyncOffsetLabel" Text="Audio Sync Offset: 0 ms" FontSize="12" Foreground="#D4D4D8" Margin="0,2,0,4"/>
+                            <Slider x:Name="SldSyncOffset" Minimum="-500" Maximum="500" Value="0" TickFrequency="25" IsSnapToTickEnabled="True" Margin="0,0,0,12" ValueChanged="SldSyncOffset_ValueChanged"/>
+
+                            <TextBlock Text="Global Start / Stop Recording Hotkey (Works In-Game)" FontSize="12" Foreground="#D4D4D8" Margin="0,0,0,4"/>
+                            <ComboBox x:Name="CmbHotkey" Width="220" HorizontalAlignment="Left">
+                                <ComboBoxItem Content="F9" Tag="F9"/>
+                                <ComboBoxItem Content="F10" Tag="F10"/>
+                                <ComboBoxItem Content="Ctrl+Shift+R" Tag="Ctrl+Shift+R"/>
+                                <ComboBoxItem Content="Alt+F9" Tag="Alt+F9"/>
+                            </ComboBox>
+                        </StackPanel>
+
+                        <!-- TAB 5: ABOUT & CREATOR -->
+                        <StackPanel x:Name="PanelAbout" Visibility="Collapsed">
+                            <TextBlock Text="ABOUT VECTOR STUDIO LITE" FontSize="12" FontWeight="Bold" Foreground="#38BDF8" Margin="0,0,0,14"/>
+
+                            <Border Background="#121215" BorderBrush="#2E2E38" BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                        <TextBlock x:Name="TxtAboutAppName" Text="Vector Studio Lite" FontSize="20" FontWeight="Bold" Foreground="#F4F4F5"/>
+                                        <Border Background="#164E63" CornerRadius="4" Padding="7,2" Margin="10,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock x:Name="TxtAboutVersion" Text="v3.0.0 Open Source" FontSize="11" FontWeight="Bold" Foreground="#67E8F9"/>
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock x:Name="TxtAboutCreator" Text="Created by Vector XYZ / Byteraft Studios" FontSize="13" FontWeight="SemiBold" Foreground="#38BDF8" Margin="0,0,0,8"/>
+                                    <TextBlock x:Name="TxtAboutBio" Text="" FontSize="12" Foreground="#A1A1AA" TextWrapping="Wrap" LineHeight="18"/>
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock Text="CONNECT WITH THE CREATOR" FontSize="11" FontWeight="Bold" Foreground="#A1A1AA" Margin="0,0,0,8"/>
+                            <WrapPanel Margin="0,0,0,16">
+                                <Button Content="🔗  LinkedIn Profile" Background="#0A66C2" BorderBrush="#38BDF8" Margin="0,0,10,8" Padding="14,8" Click="BtnOpenLinkedIn_Click"/>
+                                <Button Content="💻  GitHub" Background="#27272A" Margin="0,0,10,8" Padding="14,8" Click="BtnOpenGitHub_Click"/>
+                                <Button Content="🌐  Developer Portfolio" Background="#27272A" Margin="0,0,10,8" Padding="14,8" Click="BtnOpenPortfolio_Click"/>
+                                <Button Content="▶  YouTube" Background="#991B1B" BorderBrush="#EF4444" Margin="0,0,10,8" Padding="14,8" Click="BtnOpenYouTube_Click"/>
+                            </WrapPanel>
+
+                            <Border Background="#121215" BorderBrush="#27272A" BorderThickness="1" CornerRadius="8" Padding="12">
+                                <StackPanel>
+                                    <TextBlock Text="OPEN-SOURCE ARCHITECTURE" FontSize="10.5" FontWeight="Bold" Foreground="#71717A" Margin="0,0,0,4"/>
+                                    <TextBlock Text="• Framework: .NET 8 WPF (Per-Monitor V2 DPI Aware, MIT License)" FontSize="11.5" Foreground="#D4D4D8"/>
+                                    <TextBlock Text="• Capture: DXGI GPU Capture + Specific Game/Window Capture + CFR Locking" FontSize="11.5" Foreground="#D4D4D8"/>
+                                    <TextBlock Text="• Long-Play Tools: Zero-Reencode Lossless Concat Demuxer (-c copy) with Pre-Flight Guard" FontSize="11.5" Foreground="#D4D4D8"/>
+                                    <TextBlock Text="• Audio: NAudio WASAPI Dual Loopback + Mic Mixer (1ms Paced Pipe)" FontSize="11.5" Foreground="#D4D4D8"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+
+        <Grid Grid.Row="1" Margin="0,12,0,0">
+            <Button Content="Reset Defaults" HorizontalAlignment="Left" Click="BtnResetDefaults_Click"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Cancel" Width="90" Margin="0,0,8,0" Click="BtnCancel_Click"/>
+                <Button Content="Save &amp; Apply" Width="120" Background="#0284C7" BorderBrush="#38BDF8" Click="BtnSave_Click"/>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

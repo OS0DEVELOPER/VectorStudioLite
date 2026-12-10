@@ -1,0 +1,133 @@
+<Window x:Class="VectorStudioLite.VideoMergeWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Instant Long-Play Video Merger (Zero Re-Encoding) — Vector Studio Lite"
+        Width="940" Height="640"
+        MinWidth="800" MinHeight="560"
+        Background="#111114" Foreground="#F4F4F5"
+        WindowStartupLocation="CenterOwner"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        Closing="Window_Closing">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,0,10">
+            <StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="INSTANT LONG-PLAY VIDEO MERGER" FontSize="17" FontWeight="Bold" Foreground="#38BDF8"/>
+                    <Border Background="#14532D" CornerRadius="4" Padding="7,2" Margin="10,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="ZERO RE-ENCODING (-c copy)" FontSize="10.5" FontWeight="Bold" Foreground="#86EFAC"/>
+                    </Border>
+                </StackPanel>
+                <TextBlock Text="Combine 10–14 hour gameplay parts into one seamless video in minutes at full disk speed with 0% quality loss."
+                           FontSize="12" Foreground="#A1A1AA" Margin="0,3,0,0"/>
+            </StackPanel>
+        </Grid>
+
+        <Border Grid.Row="1" Background="#2B1D0E" BorderBrush="#F59E0B" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,12">
+            <StackPanel>
+                <TextBlock Text="⚠ IMPORTANT: WHY ALL PARTS MUST USE IDENTICAL RECORDING SETTINGS" FontSize="12" FontWeight="Bold" Foreground="#FCD34D"/>
+                <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="#FDE68A" Margin="0,4,0,0" LineHeight="17">
+                    Because this tool stitches video streams directly without re-encoding (turning a 6-hour render into 2–5 minutes), EVERY part you merge MUST have been recorded with the exact same:
+                    (1) Video Encoder &amp; Codec (e.g. all NVENC H.264 — do not mix H.264 and HEVC),
+                    (2) Resolution (e.g. all 1920×1080),
+                    (3) Frame Rate (e.g. all 60 FPS), and
+                    (4) Audio Format (e.g. all AAC 48000 Hz Stereo).
+                    Vector Studio Lite automatically inspects every clip below and blocks mismatched files so your final video never freezes or loses audio sync.
+                </TextBlock>
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="2" Margin="0,0,0,10">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                <Button x:Name="BtnAddClips" Content="➕  Add Video Parts..." Background="#0284C7" BorderBrush="#38BDF8" Margin="0,0,8,0" Click="BtnAddClips_Click"/>
+                <Button x:Name="BtnMoveUp" Content="▲ Up" Margin="0,0,6,0" Click="BtnMoveUp_Click"/>
+                <Button x:Name="BtnMoveDown" Content="▼ Down" Margin="0,0,6,0" Click="BtnMoveDown_Click"/>
+                <Button x:Name="BtnRemove" Content="✕ Remove" Margin="0,0,6,0" Click="BtnRemove_Click"/>
+                <Button x:Name="BtnClear" Content="Clear All" Click="BtnClear_Click"/>
+            </StackPanel>
+            <TextBlock x:Name="TxtTotals" Text="0 Parts  •  Total Length: 00:00:00  •  0.0 MB"
+                       FontFamily="Consolas" FontSize="12" Foreground="#CBD5E1"
+                       HorizontalAlignment="Right" VerticalAlignment="Center"/>
+        </Grid>
+
+        <Border Grid.Row="3" Background="#18181D" BorderBrush="#2E2E38" BorderThickness="1" CornerRadius="8" Padding="4" Margin="0,0,0,12">
+            <DataGrid x:Name="GridClips"
+                      AutoGenerateColumns="False"
+                      IsReadOnly="True"
+                      SelectionMode="Single"
+                      Background="#18181D"
+                      Foreground="#F4F4F5"
+                      RowBackground="#1E1E24"
+                      AlternatingRowBackground="#18181D"
+                      GridLinesVisibility="Horizontal"
+                      HorizontalGridLinesBrush="#27272A"
+                      BorderThickness="0"
+                      HeadersVisibility="Column"
+                      CanUserSortColumns="False"
+                      FontSize="12">
+                <DataGrid.ColumnHeaderStyle>
+                    <Style TargetType="DataGridColumnHeader">
+                        <Setter Property="Background" Value="#121215"/>
+                        <Setter Property="Foreground" Value="#38BDF8"/>
+                        <Setter Property="FontWeight" Value="Bold"/>
+                        <Setter Property="Padding" Value="8,7"/>
+                        <Setter Property="BorderBrush" Value="#2E2E38"/>
+                        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+                    </Style>
+                </DataGrid.ColumnHeaderStyle>
+                <DataGrid.CellStyle>
+                    <Style TargetType="DataGridCell">
+                        <Setter Property="Padding" Value="6,6"/>
+                        <Setter Property="BorderThickness" Value="0"/>
+                    </Style>
+                </DataGrid.CellStyle>
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="#" Binding="{Binding Order}" Width="38"/>
+                    <DataGridTextColumn Header="File Name" Binding="{Binding FileName}" Width="1.2*"/>
+                    <DataGridTextColumn Header="Length" Binding="{Binding DurationDisplay}" Width="78"/>
+                    <DataGridTextColumn Header="Size" Binding="{Binding FileSizeDisplay}" Width="76"/>
+                    <DataGridTextColumn Header="Video Stream (Codec • Res • FPS • PixFmt)" Binding="{Binding VideoSummary}" Width="1.8*"/>
+                    <DataGridTextColumn Header="Audio Stream" Binding="{Binding AudioSummary}" Width="1.1*"/>
+                    <DataGridTextColumn Header="Compatibility" Binding="{Binding StatusText}" Width="1.15*"/>
+                </DataGrid.Columns>
+            </DataGrid>
+        </Border>
+
+        <Border x:Name="VerdictBanner" Grid.Row="4" Background="#1E1E24" BorderBrush="#3F3F46" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,12">
+            <TextBlock x:Name="TxtVerdict"
+                       Text="Add at least 2 recorded parts recorded with the same Encoder, Resolution, FPS, and Audio settings to verify compatibility."
+                       FontSize="12" Foreground="#D4D4D8" TextWrapping="Wrap"/>
+        </Border>
+
+        <Grid Grid.Row="5">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" Margin="0,0,0,10">
+                <ProgressBar x:Name="ProgressBarMerge" Height="16" Minimum="0" Maximum="100" Value="0" Background="#1C1C22" Foreground="#22C55E"/>
+                <TextBlock x:Name="TxtProgress" Text="Idle" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" Foreground="White"/>
+            </Grid>
+
+            <Grid Grid.Row="1">
+                <CheckBox x:Name="ChkForceOverride" Content="Advanced: Allow merge even if streams differ (may cause freeze/desync)" HorizontalAlignment="Left" VerticalAlignment="Center" Click="ChkForceOverride_Click"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button x:Name="BtnCancelMerge" Content="Cancel Merge" Visibility="Collapsed" Margin="0,0,10,0" Click="BtnCancelMerge_Click"/>
+                    <Button x:Name="BtnMergeNow" Content="⚡  Merge Instantly (No Re-Encode)"
+                            Background="#16A34A" BorderBrush="#4ADE80" Padding="18,9" IsEnabled="False"
+                            Click="BtnMergeNow_Click"/>
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>
