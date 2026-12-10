@@ -12,11 +12,13 @@ ManifestSupportedOS Win10
 
 !define APP_NAME "Vector Studio Lite"
 !define APP_VERSION "3.1.0"
-!define APP_PUBLISHER "Vector XYZ / Byteraft Studios"
+!define APP_PUBLISHER "Vector XYZ"
 !define APP_URL "https://github.com/OS0DEVELOPER"
 !define APP_EXE "VectorStudioLite.exe"
 !define SOURCE_DIR "Release-Ship"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\VectorStudioLite"
+!define MUI_ICON "Assets\app.ico"
+!define MUI_UNICON "Assets\app.ico"
 
 ; Pre-compile safety guards so you never accidentally ship an empty installer
 !if /FileExists "${SOURCE_DIR}\${APP_EXE}"

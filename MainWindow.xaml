@@ -26,6 +26,7 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Image Source="pack://application:,,,/Assets/logo.png" Width="26" Height="26" Margin="0,0,10,0"/>
                     <TextBlock Text="VECTOR STUDIO" FontSize="16" FontWeight="Bold" Foreground="#38BDF8" VerticalAlignment="Center"/>
                     <Border Background="#164E63" CornerRadius="4" Padding="6,2" Margin="8,0,12,0" VerticalAlignment="Center">
                         <TextBlock Text="v3.1 WGC ISOLATED" FontSize="10" FontWeight="Bold" Foreground="#67E8F9"/>

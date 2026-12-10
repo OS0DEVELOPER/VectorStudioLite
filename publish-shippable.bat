@@ -1,8 +1,11 @@
 @echo off
 setlocal
 echo ========================================================
-echo   Vector Studio Lite v3 - Open-Source Release Builder
+echo   Vector Studio Lite v3.1 - Open-Source Release Builder
 echo ========================================================
+
+REM Close any running VectorStudioLite.exe instances so DLLs are not locked
+taskkill /F /IM VectorStudioLite.exe >nul 2>&1
 
 if not exist "Engine" mkdir Engine
 
@@ -27,7 +30,7 @@ if not exist "Engine\ffprobe.exe" (
 
 :do_publish
 echo.
-echo Publishing self-contained Windows x64 release with all .NET & NAudio DLLs...
+echo Publishing self-contained Windows x64 release with all .NET ^& NAudio DLLs...
 dotnet publish -c Release -r win-x64 --self-contained true -o Release-Ship
 
 if %ERRORLEVEL% NEQ 0 (
