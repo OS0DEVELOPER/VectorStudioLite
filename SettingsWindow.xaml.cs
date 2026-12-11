@@ -14,12 +14,18 @@ namespace VectorStudioLite
     {
         public AppSettings EditedSettings { get; private set; }
         private readonly List<MonitorDisplayInfo> _monitors;
+        private readonly EngineCapabilities? _engine;
 
-        public SettingsWindow(AppSettings currentSettings, List<MonitorDisplayInfo> monitors, int initialTabIndex = 0)
+        public SettingsWindow(
+            AppSettings currentSettings,
+            List<MonitorDisplayInfo> monitors,
+            int initialTabIndex = 0,
+            EngineCapabilities? engine = null)
         {
             InitializeComponent();
             EditedSettings = currentSettings.Clone();
             _monitors = monitors;
+            _engine = engine;
 
             PopulateAboutSection();
             PopulateDynamicDropdowns();
@@ -86,7 +92,8 @@ namespace VectorStudioLite
             SelectComboByTag(CmbFps, s.Fps.ToString());
             ChkDrawMouse.IsChecked = s.DrawMouseCursor;
 
-            CmbEncoder.SelectedIndex = Math.Clamp(s.EncoderType, 0, 2);
+            CmbEncoder.SelectedIndex = Math.Clamp(s.EncoderType, 0, 6);
+            ApplyEncoderCapabilities();
             CmbRateControl.SelectedIndex = Math.Clamp(s.RateControl, 0, 1);
             SldCq.Value = Math.Clamp(s.CqQuality, 14, 28);
             TxtCqLabel.Text = $"CQ Quality Level: {(int)SldCq.Value} (Lower = Sharper)";
@@ -106,6 +113,41 @@ namespace VectorStudioLite
             SldSyncOffset.Value = Math.Clamp(s.AudioSyncOffsetMs, -500, 500);
             TxtSyncOffsetLabel.Text = $"Audio Sync Offset: {(int)SldSyncOffset.Value} ms (Negative = Audio Earlier, Positive = Audio Later)";
             SelectComboByTag(CmbHotkey, s.RecordHotkey);
+        }
+
+        private void ApplyEncoderCapabilities()
+        {
+            if (_engine == null) return;
+
+            if (!_engine.SupportsNvenc)
+            {
+                DisableEncoderOption(0, "NVIDIA NVENC H.264 (Not detected on this PC)");
+                DisableEncoderOption(1, "NVIDIA NVENC HEVC (Not detected on this PC)");
+            }
+
+            if (!_engine.SupportsAmf)
+            {
+                DisableEncoderOption(3, "AMD AMF H.264 (Not detected on this PC)");
+                DisableEncoderOption(4, "AMD AMF HEVC (Not detected on this PC)");
+            }
+
+            if (!_engine.SupportsQsv)
+            {
+                DisableEncoderOption(5, "Intel Quick Sync H.264 (Not detected on this PC)");
+                DisableEncoderOption(6, "Intel Quick Sync HEVC (Not detected on this PC)");
+            }
+
+            if (CmbEncoder.SelectedItem is ComboBoxItem selected && !selected.IsEnabled)
+                CmbEncoder.SelectedIndex = 2;
+        }
+
+        private void DisableEncoderOption(int index, string label)
+        {
+            if (index < CmbEncoder.Items.Count && CmbEncoder.Items[index] is ComboBoxItem item)
+            {
+                item.IsEnabled = false;
+                item.Content = label;
+            }
         }
 
         private void CmbMonitor_SelectionChanged(object sender, SelectionChangedEventArgs e)

@@ -471,7 +471,7 @@ namespace VectorStudioLite
             }
 
             _monitors = DisplayService.GetConnectedMonitors();
-            var dlg = new SettingsWindow(_settings, _monitors, initialTabIndex) { Owner = this };
+            var dlg = new SettingsWindow(_settings, _monitors, initialTabIndex, _engine) { Owner = this };
             if (dlg.ShowDialog() == true && !_isRecording)
             {
                 _settings = dlg.EditedSettings;

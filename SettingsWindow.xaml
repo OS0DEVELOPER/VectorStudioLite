@@ -147,9 +147,13 @@
 
                             <TextBlock Text="Hardware / Software Encoder" FontSize="12" Foreground="#D4D4D8" Margin="0,0,0,4"/>
                             <ComboBox x:Name="CmbEncoder" Margin="0,0,0,12">
-                                <ComboBoxItem Content="NVIDIA NVENC H.264 (Recommended — Max Compatibility)"/>
-                                <ComboBoxItem Content="NVIDIA NVENC HEVC / H.265 (Smaller Files)"/>
-                                <ComboBoxItem Content="CPU x264 (Universal Safe Fallback)"/>
+                                <ComboBoxItem Content="NVIDIA NVENC H.264 (GTX / RTX GPU)" />
+                                <ComboBoxItem Content="NVIDIA NVENC HEVC / H.265 (GTX / RTX Smaller Files)" />
+                                <ComboBoxItem Content="CPU x264 (Universal Default — Works on All PCs)" />
+                                <ComboBoxItem Content="AMD AMF H.264 (Radeon RX / Vega / RDNA GPU)" />
+                                <ComboBoxItem Content="AMD AMF HEVC / H.265 (Radeon Smaller Files)" />
+                                <ComboBoxItem Content="Intel Quick Sync H.264 (UHD / Iris / Arc GPU)" />
+                                <ComboBoxItem Content="Intel Quick Sync HEVC / H.265 (Intel Smaller Files)" />
                             </ComboBox>
 
                             <TextBlock Text="Rate Control Mode" FontSize="12" Foreground="#D4D4D8" Margin="0,0,0,4"/>

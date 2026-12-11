@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Threading.Tasks;
 
 namespace VectorStudioLite.Services
 {
@@ -10,6 +11,8 @@ namespace VectorStudioLite.Services
         bool IsBundled,
         string VersionSummary,
         bool SupportsNvenc,
+        bool SupportsAmf,
+        bool SupportsQsv,
         bool SupportsDdagrab);
 
     public static class EngineResolver
@@ -58,36 +61,74 @@ namespace VectorStudioLite.Services
 
                 using var proc = Process.Start(psi);
                 if (proc == null)
-                    return new EngineCapabilities(false, "", false, "", false, false);
+                    return new EngineCapabilities(false, "", false, "", false, false, false, false);
 
                 string stdout = proc.StandardOutput.ReadToEnd();
                 proc.WaitForExit(5000);
                 if (proc.ExitCode != 0 || string.IsNullOrWhiteSpace(stdout))
-                    return new EngineCapabilities(false, "", false, "", false, false);
+                    return new EngineCapabilities(false, "", false, "", false, false, false, false);
 
                 string firstLine = stdout.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)[0];
 
-                // Probe real NVIDIA GPU hardware encoder availability (returns false on MX-series, Intel, and AMD GPUs)
-                var psiNvenc = new ProcessStartInfo
+                // Probe all 3 GPU vendors + ddagrab in parallel so startup stays snappy
+                var nvencTask = Task.Run(() => ProbeHardwareEncoder(candidate, workDir, "h264_nvenc"));
+                var amfTask   = Task.Run(() => ProbeHardwareEncoder(candidate, workDir, "h264_amf"));
+                var qsvTask   = Task.Run(() => ProbeHardwareEncoder(candidate, workDir, "h264_qsv"));
+                var ddaTask   = Task.Run(() => ProbeDdagrab(candidate, workDir));
+
+                Task.WaitAll(nvencTask, amfTask, qsvTask, ddaTask);
+
+                return new EngineCapabilities(
+                    true,
+                    candidate,
+                    isBundled,
+                    firstLine,
+                    nvencTask.Result,
+                    amfTask.Result,
+                    qsvTask.Result,
+                    ddaTask.Result);
+            }
+            catch
+            {
+                return new EngineCapabilities(false, "", false, "", false, false, false, false);
+            }
+        }
+
+        private static bool ProbeHardwareEncoder(string ffmpegPath, string workDir, string codec)
+        {
+            try
+            {
+                var psi = new ProcessStartInfo
                 {
-                    FileName = candidate,
+                    FileName = ffmpegPath,
                     WorkingDirectory = workDir,
-                    Arguments = "-hide_banner -loglevel error -f lavfi -i nullsrc=s=256x256:d=0.05 -c:v h264_nvenc -f null -",
+                    // nv12 works cleanly across NVENC, AMD AMF, and Intel QSV
+                    Arguments = $"-hide_banner -loglevel error -f lavfi -i color=c=black:s=256x256:d=0.1 -frames:v 1 -pix_fmt nv12 -c:v {codec} -f null -",
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
                     UseShellExecute = false,
                     CreateNoWindow = true
                 };
 
-                using var procN = Process.Start(psiNvenc);
-                procN?.StandardError.ReadToEnd();
-                procN?.WaitForExit(3500);
-                bool hasNvenc = procN != null && procN.HasExited && procN.ExitCode == 0;
+                using var p = Process.Start(psi);
+                if (p == null) return false;
+                p.StandardError.ReadToEnd();
+                p.WaitForExit(4500);
+                return p.HasExited && p.ExitCode == 0;
+            }
+            catch
+            {
+                return false;
+            }
+        }
 
-                // Check DXGI Desktop Duplication filter availability
-                var psiFilters = new ProcessStartInfo
+        private static bool ProbeDdagrab(string ffmpegPath, string workDir)
+        {
+            try
+            {
+                var psi = new ProcessStartInfo
                 {
-                    FileName = candidate,
+                    FileName = ffmpegPath,
                     WorkingDirectory = workDir,
                     Arguments = "-hide_banner -filters",
                     RedirectStandardOutput = true,
@@ -95,16 +136,14 @@ namespace VectorStudioLite.Services
                     CreateNoWindow = true
                 };
 
-                using var procF = Process.Start(psiFilters);
-                string filtersOut = procF?.StandardOutput.ReadToEnd() ?? "";
-                procF?.WaitForExit(5000);
-                bool hasDdagrab = filtersOut.Contains("ddagrab", StringComparison.OrdinalIgnoreCase);
-
-                return new EngineCapabilities(true, candidate, isBundled, firstLine, hasNvenc, hasDdagrab);
+                using var p = Process.Start(psi);
+                string outText = p?.StandardOutput.ReadToEnd() ?? "";
+                p?.WaitForExit(5000);
+                return outText.Contains("ddagrab", StringComparison.OrdinalIgnoreCase);
             }
             catch
             {
-                return new EngineCapabilities(false, "", false, "", false, false);
+                return false;
             }
         }
     }
