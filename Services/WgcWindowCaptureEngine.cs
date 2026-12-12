@@ -433,63 +433,80 @@ namespace VectorStudioLite.Services
             }
         }
 
-        private void StartPipeWriter(string pipeName, int fps)
+    private void StartPipeWriter(string pipeName, int fps)
         {
             _pipeCts = new CancellationTokenSource();
             var token = _pipeCts.Token;
             double frameMs = 1000.0 / Math.Max(1, fps);
             int frameBytes = OutputWidth * OutputHeight * 4;
 
-            _pipeTask = Task.Run(() =>
+            const string pipePrefix = @"\\.\pipe\";
+            string cleanPipeName = pipeName.StartsWith(pipePrefix, StringComparison.OrdinalIgnoreCase)
+                ? pipeName.Substring(pipePrefix.Length)
+                : pipeName;
+
+            // Create the Named Pipe SYNCHRONOUSLY before returning so it is guaranteed
+            // to exist in \Device\NamedPipe\ before MainWindow launches ffmpeg.exe.
+            var pipe = new NamedPipeServerStream(
+                cleanPipeName,
+                PipeDirection.Out,
+                1,
+                PipeTransmissionMode.Byte,
+                PipeOptions.Asynchronous,
+                1024 * 1024,
+                1024 * 1024);
+
+            try
             {
-                timeBeginPeriod(1);
-                byte[] sendBuffer = new byte[frameBytes];
-                try
+                _pipeTask = Task.Run(() =>
                 {
-                    using var pipe = new NamedPipeServerStream(
-                        pipeName,
-                        PipeDirection.Out,
-                        1,
-                        PipeTransmissionMode.Byte,
-                        PipeOptions.None,
-                        1024 * 1024,
-                        1024 * 1024);
-
-                    var waitTask = pipe.WaitForConnectionAsync(token);
-                    waitTask.GetAwaiter().GetResult();
-
-                    var sw = Stopwatch.StartNew();
-                    long framesSent = 0;
-
-                    while (!token.IsCancellationRequested && pipe.IsConnected)
+                    timeBeginPeriod(1);
+                    byte[] sendBuffer = new byte[frameBytes];
+                    try
                     {
-                        lock (_frameLock)
+                        using (pipe)
                         {
-                            Buffer.BlockCopy(_frontFrame, 0, sendBuffer, 0, frameBytes);
-                        }
+                            pipe.WaitForConnectionAsync(token).GetAwaiter().GetResult();
 
-                        pipe.Write(sendBuffer, 0, frameBytes);
-                        framesSent++;
+                            var sw = Stopwatch.StartNew();
+                            long framesSent = 0;
 
-                        double targetMs = framesSent * frameMs;
-                        while (!token.IsCancellationRequested)
-                        {
-                            double remaining = targetMs - sw.Elapsed.TotalMilliseconds;
-                            if (remaining <= 0.4) break;
-                            if (remaining > 2.0)
-                                Thread.Sleep(1);
-                            else
-                                Thread.SpinWait(50);
+                            while (!token.IsCancellationRequested && pipe.IsConnected)
+                            {
+                                lock (_frameLock)
+                                {
+                                    Buffer.BlockCopy(_frontFrame, 0, sendBuffer, 0, frameBytes);
+                                }
+
+                                pipe.WriteAsync(sendBuffer, 0, frameBytes, token).GetAwaiter().GetResult();
+                                framesSent++;
+
+                                double targetMs = framesSent * frameMs;
+                                while (!token.IsCancellationRequested)
+                                {
+                                    double remaining = targetMs - sw.Elapsed.TotalMilliseconds;
+                                    if (remaining <= 0.4) break;
+                                    if (remaining > 2.0)
+                                        Thread.Sleep(1);
+                                    else
+                                        Thread.SpinWait(50);
+                                }
+                            }
                         }
                     }
-                }
-                catch (OperationCanceledException) { }
-                catch (Exception) { }
-                finally
-                {
-                    timeEndPeriod(1);
-                }
-            }, token);
+                    catch (OperationCanceledException) { }
+                    catch (Exception) { }
+                    finally
+                    {
+                        timeEndPeriod(1);
+                    }
+                });
+            }
+            catch
+            {
+                pipe.Dispose();
+                throw;
+            }
         }
 
         public void Stop()

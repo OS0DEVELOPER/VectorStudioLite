@@ -129,15 +129,18 @@ namespace VectorStudioLite
                     AppendLog($"Detected {m.FriendlyLabel} ({m.SupportedResolutions.Count} resolutions)");
                 }
 
-                if (!_engine.SupportsNvenc && _settings.EncoderType < 2)
+                bool selectedHwMissing =
+                    (_settings.EncoderType is 0 or 1 && !_engine.SupportsNvenc) ||
+                    (_settings.EncoderType is 3 or 4 && !_engine.SupportsAmf)   ||
+                    (_settings.EncoderType is 5 or 6 && !_engine.SupportsQsv);
+
+                if (selectedHwMissing)
                 {
                     _settings.EncoderType = 2;
                     _settings.Save();
-                    ShowAlert(
-                        "Hardware NVENC Not Detected — Using Safe CPU Encoder",
-                        "Switched automatically to CPU x264 so recordings work smoothly on this GPU.",
-                        isError: false);
+                    AppendLog("[Engine] Selected hardware GPU encoder unavailable on this PC. Switched to CPU x264.");
                 }
+
                 if (!_engine.SupportsDdagrab && _settings.CaptureEngine == 0)
                 {
                     _settings.CaptureEngine = 1;
@@ -240,6 +243,10 @@ namespace VectorStudioLite
             {
                 0 => "NVENC H.264",
                 1 => "NVENC HEVC",
+                3 => "AMD AMF H.264",
+                4 => "AMD AMF HEVC",
+                5 => "Intel QSV H.264",
+                6 => "Intel QSV HEVC",
                 _ => "CPU x264"
             };
             string audioLabel = (_settings.CaptureDesktopAudio, _settings.CaptureMicAudio) switch
@@ -688,7 +695,7 @@ namespace VectorStudioLite
             }
         }
 
-    private string BuildFfmpegPipelineArguments(string outputPath, Int32Rect rect, string? videoPipeName, string? audioPipeName)
+  private string BuildFfmpegPipelineArguments(string outputPath, Int32Rect rect, string? videoPipeName, string? audioPipeName)
         {
             int fps = _settings.Fps;
             string drawMouse = _settings.DrawMouseCursor ? "1" : "0";
@@ -696,6 +703,9 @@ namespace VectorStudioLite
             bool allMonitors = _settings.CaptureMode == 1;
             bool isWgcWindowPipe = !string.IsNullOrEmpty(videoPipeName);
             bool hasAudio = !string.IsNullOrEmpty(audioPipeName);
+            bool isAmfOrQsv = _settings.EncoderType is >= 3 and <= 6;
+            string targetPixFmt = isAmfOrQsv ? "nv12" : "yuv420p";
+
             var hostMon = _settings.CaptureMode == 2
                 ? FindMonitorContainingRect(rect)
                 : GetSelectedMonitor();
@@ -725,6 +735,27 @@ namespace VectorStudioLite
                 ? $"-b:v {_settings.BitrateKbps}k -maxrate {_settings.BitrateKbps}k -bufsize {_settings.BitrateKbps * 2}k"
                 : $"-crf {_settings.CqQuality}";
 
+            string amfRateFlags = _settings.RateControl == 1
+                ? $"-rc cbr -b:v {_settings.BitrateKbps}k -maxrate {_settings.BitrateKbps}k -bufsize {_settings.BitrateKbps * 2}k"
+                : $"-rc cqp -qp_i {_settings.CqQuality} -qp_p {_settings.CqQuality}";
+
+            string qsvRateFlags = _settings.RateControl == 1
+                ? $"-b:v {_settings.BitrateKbps}k -maxrate {_settings.BitrateKbps}k -bufsize {_settings.BitrateKbps * 2}k"
+                : $"-global_quality {_settings.CqQuality}";
+
+            string BuildCodec(bool gdiCpuPreset) => _settings.EncoderType switch
+            {
+                0 => $"-c:v h264_nvenc -preset {_settings.NvencPreset} -tune ll -profile:v high -forced-idr 1 -bf 0 {rateFlags}",
+                1 => $"-c:v hevc_nvenc -preset {_settings.NvencPreset} -tune ll -profile:v main -forced-idr 1 -bf 0 {rateFlags}",
+                3 => $"-c:v h264_amf -usage transcoding -quality balanced -profile:v high -bf 0 {amfRateFlags}",
+                4 => $"-c:v hevc_amf -usage transcoding -quality balanced -profile:v main {amfRateFlags}",
+                5 => $"-c:v h264_qsv -preset veryfast -profile:v high -forced_idr 1 -bf 0 {qsvRateFlags}",
+                6 => $"-c:v hevc_qsv -preset veryfast -profile:v main -forced_idr 1 -bf 0 {qsvRateFlags}",
+                _ => gdiCpuPreset
+                    ? $"-c:v libx264 -preset veryfast -profile:v main -bf 0 -x264-params \"scenecut=0:open-gop=0\" {x264RateFlags}"
+                    : $"-c:v libx264 -preset superfast -tune zerolatency -profile:v main -x264-params \"scenecut=0:open-gop=0\" {x264RateFlags}"
+            };
+
             string itsoffset = "";
             if (_settings.AudioSyncOffsetMs != 0)
             {
@@ -738,8 +769,8 @@ namespace VectorStudioLite
 
             // Pad trailing audio to exact video duration to prevent cut-point pops during -c copy merges
             string audioOutputFlags = hasAudio
-            ? $"-af \"aresample=async=1000:first_pts=0,apad\" -shortest -c:a aac -b:a {_settings.AudioBitrateKbps}k"
-            : "-an";
+                ? $"-af \"aresample=async=1000:first_pts=0,apad\" -shortest -c:a aac -b:a {_settings.AudioBitrateKbps}k"
+                : "-an";
 
             string movFlags = "";
             if (_settings.ContainerFormat is "mp4" or "mov")
@@ -756,16 +787,10 @@ namespace VectorStudioLite
             {
                 string rawVideoInput = $"-use_wallclock_as_timestamps 1 -f rawvideo -pixel_format bgr0 -video_size {rect.Width}x{rect.Height} -framerate {fps} -i \"\\\\.\\pipe\\{videoPipeName}\"";
                 string vf = needsScaling
-                    ? $"-vf \"setpts=PTS-STARTPTS,{scaleFilter},format=yuv420p\""
-                    : "-vf \"setpts=PTS-STARTPTS,format=yuv420p\"";
+                    ? $"-vf \"setpts=PTS-STARTPTS,{scaleFilter},format={targetPixFmt}\""
+                    : $"-vf \"setpts=PTS-STARTPTS,format={targetPixFmt}\"";
 
-                string vCodec = _settings.EncoderType switch
-                {
-                    0 => $"-c:v h264_nvenc -preset {_settings.NvencPreset} -tune ll -profile:v high -forced-idr 1 -bf 0 {rateFlags}",
-                    1 => $"-c:v hevc_nvenc -preset {_settings.NvencPreset} -tune ll -profile:v main -forced-idr 1 -bf 0 {rateFlags}",
-                    _ => $"-c:v libx264 -preset superfast -tune zerolatency -profile:v main -x264-params \"scenecut=0:open-gop=0\" {x264RateFlags}"
-                };
-
+                string vCodec = BuildCodec(gdiCpuPreset: false);
                 string maps = hasAudio ? "-map 0:v -map 1:a" : "-map 0:v";
                 return $"-hide_banner -y {rawVideoInput} {audioInput} {vf} {maps} {cfrFlags} {vCodec} {audioOutputFlags} {movFlags} \"{outputPath}\"";
             }
@@ -787,24 +812,21 @@ namespace VectorStudioLite
                 }
 
                 string filterGraph;
-                string vCodec;
-
-                if (_settings.EncoderType == 2)
+                if (_settings.EncoderType is 0 or 1)
                 {
-                    string scalePart = needsScaling ? $",{scaleFilter}" : "";
-                    filterGraph = $"{dda},hwdownload,format=bgra{scalePart},format=yuv420p[v]";
-                    vCodec = $"-c:v libx264 -preset superfast -tune zerolatency -profile:v main -x264-params \"scenecut=0:open-gop=0\" {x264RateFlags}";
-                }
-                else
-                {
-                    string nvCodec = _settings.EncoderType == 1 ? "hevc_nvenc" : "h264_nvenc";
-                    string profileFlag = _settings.EncoderType == 1 ? "-profile:v main" : "-profile:v high";
+                    // NVIDIA NVENC zero-copy D3D11 path when Native
                     filterGraph = needsScaling
                         ? $"{dda},hwdownload,format=bgra,{scaleFilter},format=yuv420p[v]"
                         : $"{dda}[v]";
-                    vCodec = $"-c:v {nvCodec} -preset {_settings.NvencPreset} -tune ll {profileFlag} -forced-idr 1 -bf 0 {rateFlags}";
+                }
+                else
+                {
+                    // CPU x264 (yuv420p) + AMD AMF / Intel QSV (nv12) safe download path
+                    string scalePart = needsScaling ? $",{scaleFilter}" : "";
+                    filterGraph = $"{dda},hwdownload,format=bgra{scalePart},format={targetPixFmt}[v]";
                 }
 
+                string vCodec = BuildCodec(gdiCpuPreset: false);
                 string audioMap = hasAudio ? "-map 0:a" : "";
                 return $"-hide_banner -y -init_hw_device d3d11va {audioInput} -filter_complex \"{filterGraph}\" -map \"[v]\" {audioMap} {cfrFlags} {vCodec} {audioOutputFlags} {movFlags} \"{outputPath}\"";
             }
@@ -822,16 +844,10 @@ namespace VectorStudioLite
                 }
 
                 string vf = needsScaling
-                    ? $"-vf \"{scaleFilter},format=yuv420p\""
-                    : "-vf \"scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p\"";
+                    ? $"-vf \"{scaleFilter},format={targetPixFmt}\""
+                    : $"-vf \"scale=trunc(iw/2)*2:trunc(ih/2)*2,format={targetPixFmt}\"";
 
-                string vCodec = _settings.EncoderType switch
-                {
-                    0 => $"-c:v h264_nvenc -preset {_settings.NvencPreset} -tune ll -profile:v high -forced-idr 1 -bf 0 {rateFlags}",
-                    1 => $"-c:v hevc_nvenc -preset {_settings.NvencPreset} -tune ll -profile:v main -forced-idr 1 -bf 0 {rateFlags}",
-                    _ => $"-c:v libx264 -preset veryfast -profile:v main -bf 0 -x264-params \"scenecut=0:open-gop=0\" {x264RateFlags}"
-                };
-
+                string vCodec = BuildCodec(gdiCpuPreset: true);
                 string maps = hasAudio ? "-map 0:v -map 1:a" : "-map 0:v";
                 return $"-hide_banner -y {gdiInput} {audioInput} {vf} {maps} {cfrFlags} {vCodec} {audioOutputFlags} {movFlags} \"{outputPath}\"";
             }
@@ -910,19 +926,25 @@ namespace VectorStudioLite
                 logs = sb.ToString();
             }
 
-            bool isNvencSelected = _settings.EncoderType < 2;
+            bool isHardwareSelected = _settings.EncoderType != 2;
 
-            if (isNvencSelected && (
+            if (isHardwareSelected && (
                 logs.Contains("h264_nvenc", StringComparison.OrdinalIgnoreCase) ||
                 logs.Contains("hevc_nvenc", StringComparison.OrdinalIgnoreCase) ||
+                logs.Contains("h264_amf", StringComparison.OrdinalIgnoreCase) ||
+                logs.Contains("hevc_amf", StringComparison.OrdinalIgnoreCase) ||
+                logs.Contains("h264_qsv", StringComparison.OrdinalIgnoreCase) ||
+                logs.Contains("hevc_qsv", StringComparison.OrdinalIgnoreCase) ||
                 logs.Contains("No capable devices", StringComparison.OrdinalIgnoreCase) ||
                 logs.Contains("InitializeEncoder", StringComparison.OrdinalIgnoreCase) ||
                 logs.Contains("Cannot load nvcuda", StringComparison.OrdinalIgnoreCase) ||
+                logs.Contains("AMF failed", StringComparison.OrdinalIgnoreCase) ||
+                logs.Contains("MFX session", StringComparison.OrdinalIgnoreCase) ||
                 logs.Contains("minimum required Nvidia driver", StringComparison.OrdinalIgnoreCase)))
             {
                 ShowAlert(
                     "GPU Hardware Encoder Rejected",
-                    "Your GPU driver did not accept NVENC. Open Settings > Encoder and switch to 'CPU x264 (Universal Safe Fallback)', or update your NVIDIA drivers.");
+                    "Your GPU driver did not accept the selected hardware encoder. Open Settings > Encoder and switch to 'CPU x264 (Universal Default)', or update your GPU drivers.");
             }
             else if (logs.Contains("ddagrab", StringComparison.OrdinalIgnoreCase) ||
                      logs.Contains("DXGI_ERROR", StringComparison.OrdinalIgnoreCase))

@@ -260,7 +260,7 @@ namespace VectorStudioLite.Services
             if (MicPeak < 0.005f) MicPeak = 0f;
         }
 
-        public void StartPipeStreaming(string pipeName)
+      public void StartPipeStreaming(string pipeName)
         {
             StopPipeStreaming();
             if (_mixer == null) return;
@@ -270,68 +270,85 @@ namespace VectorStudioLite.Services
             var mixerRef = _mixer;
             int sampleRate = _targetSampleRate;
 
-            _pipeTask = Task.Run(() =>
+            const string pipePrefix = @"\\.\pipe\";
+            string cleanPipeName = pipeName.StartsWith(pipePrefix, StringComparison.OrdinalIgnoreCase)
+                ? pipeName.Substring(pipePrefix.Length)
+                : pipeName;
+
+            // Create the Named Pipe SYNCHRONOUSLY so \Device\NamedPipe\<pipeName> exists
+            // before MainWindow launches ffmpeg.exe.
+            var pipeServer = new NamedPipeServerStream(
+                cleanPipeName,
+                PipeDirection.Out,
+                1,
+                PipeTransmissionMode.Byte,
+                PipeOptions.Asynchronous,
+                32768,
+                32768);
+
+            try
             {
-                timeBeginPeriod(1);
-                try
+                _pipeTask = Task.Run(async () =>
                 {
-                    using var pipeServer = new NamedPipeServerStream(
-                        pipeName,
-                        PipeDirection.Out,
-                        1,
-                        PipeTransmissionMode.Byte,
-                        PipeOptions.None,
-                        32768,
-                        32768);
-
-                    var waitTask = pipeServer.WaitForConnectionAsync(token);
-                    waitTask.GetAwaiter().GetResult();
-
-                    _desktopBuffer?.ClearBuffer();
-                    _micBuffer?.ClearBuffer();
-
-                    const double chunkDurationMs = 10.0;
-                    int chunkFrames = sampleRate / 100;
-                    int floatSamplesPerChunk = chunkFrames * 2;
-                    float[] floatBuf = new float[floatSamplesPerChunk];
-                    byte[] pcm16Buf = new byte[floatSamplesPerChunk * 2];
-
-                    var sw = Stopwatch.StartNew();
-                    long chunksSent = 0;
-
-                    while (!token.IsCancellationRequested && pipeServer.IsConnected)
+                    timeBeginPeriod(1);
+                    try
                     {
-                        int read = mixerRef.Read(floatBuf, 0, floatSamplesPerChunk);
-                        for (int i = 0; i < read; i++)
+                        using (pipeServer)
                         {
-                            float sample = Math.Clamp(floatBuf[i], -1.0f, 1.0f);
-                            short s16 = (short)(sample * 32767f);
-                            pcm16Buf[i * 2] = (byte)(s16 & 0xFF);
-                            pcm16Buf[i * 2 + 1] = (byte)((s16 >> 8) & 0xFF);
-                        }
+                            await pipeServer.WaitForConnectionAsync(token).ConfigureAwait(false);
 
-                        pipeServer.Write(pcm16Buf, 0, read * 2);
-                        chunksSent++;
+                            _desktopBuffer?.ClearBuffer();
+                            _micBuffer?.ClearBuffer();
 
-                        double targetMs = chunksSent * chunkDurationMs;
-                        while (!token.IsCancellationRequested)
-                        {
-                            double remaining = targetMs - sw.Elapsed.TotalMilliseconds;
-                            if (remaining <= 0.3) break;
-                            if (remaining > 2.0)
-                                Thread.Sleep(1);
-                            else
-                                Thread.SpinWait(50);
+                            const double chunkDurationMs = 10.0;
+                            int chunkFrames = sampleRate / 100;
+                            int floatSamplesPerChunk = chunkFrames * 2;
+                            float[] floatBuf = new float[floatSamplesPerChunk];
+                            byte[] pcm16Buf = new byte[floatSamplesPerChunk * 2];
+
+                            var sw = Stopwatch.StartNew();
+                            long chunksSent = 0;
+
+                            while (!token.IsCancellationRequested && pipeServer.IsConnected)
+                            {
+                                int read = mixerRef.Read(floatBuf, 0, floatSamplesPerChunk);
+                                for (int i = 0; i < read; i++)
+                                {
+                                    float sample = Math.Clamp(floatBuf[i], -1.0f, 1.0f);
+                                    short s16 = (short)(sample * 32767f);
+                                    pcm16Buf[i * 2] = (byte)(s16 & 0xFF);
+                                    pcm16Buf[i * 2 + 1] = (byte)((s16 >> 8) & 0xFF);
+                                }
+
+                                await pipeServer.WriteAsync(pcm16Buf.AsMemory(0, read * 2), token).ConfigureAwait(false);
+                                chunksSent++;
+
+                                double targetMs = chunksSent * chunkDurationMs;
+                                while (!token.IsCancellationRequested)
+                                {
+                                    double remaining = targetMs - sw.Elapsed.TotalMilliseconds;
+                                    if (remaining <= 0.3) break;
+                                    if (remaining > 2.0)
+                                        Thread.Sleep(1);
+                                    else
+                                        Thread.SpinWait(50);
+                                }
+                            }
                         }
                     }
-                }
-                catch (OperationCanceledException) { }
-                catch (Exception) { }
-                finally
-                {
-                    timeEndPeriod(1);
-                }
-            }, token);
+                    catch (OperationCanceledException) { }
+                    catch (Exception) { }
+                    finally
+                    {
+                        timeEndPeriod(1);
+                    }
+                });
+            }
+            catch
+            {
+                pipeServer.Dispose();
+                throw;
+            }
         }
 
         public void StopPipeStreaming()
